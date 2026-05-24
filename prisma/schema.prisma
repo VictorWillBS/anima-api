@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// professional_type uses pt-BR values because they are Brazilian legal/regulatory terms
+// (psicologo = CRP-registered psychologist, psiquiatra = CRM-registered psychiatrist)
+enum ProfessionalType {
+  psicologo
+  psiquiatra
+  outro
+}
+
+enum SubscriptionStatus {
+  beta
+  trial
+  active
+  past_due
+  canceled
+  expired
+}
+
+enum ReferralStatus {
+  pending
+  qualified
+  expired
+}
+
+model Professional {
+  id                     String           @id @default(uuid())
+  fullName               String           @map("full_name")
+  email                  String           @unique
+  cpf                    String           @unique
+  passwordHash           String           @map("password_hash")
+  professionalType       ProfessionalType @map("professional_type")
+  // Generic column covering both CRP (psychologists) and CRM (psychiatrists)
+  registroProfissional   String?          @unique @map("registro_profissional")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+
+  patients              Patient[]
+  appointments          Appointment[]
+  clinicalNotes         ClinicalNote[]
+  financialRecords      FinancialRecord[]
+  subscription          Subscription?
+  referralCode          ReferralCode?
+  referralsMade         Referral[]        @relation("ReferrerRelation")
+  referralsReceived     Referral[]        @relation("ReferredRelation")
+  preferences           ProfessionalPreference?
+
+  @@map("professionals")
+}
+
+model ProfessionalPreference {
+  id                          String      @id @default(uuid())
+  professionalId              String      @unique @map("professional_id")
+  blockOnExternalEvents       Boolean     @default(false) @map("block_on_external_events")
+  googleCalendarConnected     Boolean     @default(false) @map("google_calendar_connected")
+  googleCalendarRefreshToken  String?     @map("google_calendar_refresh_token")
+  updatedAt                   DateTime    @updatedAt @map("updated_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id])
+
+  @@map("professional_preferences")
+}
+
+model Tier {
+  id       String   @id @default(uuid())
+  name     String   @unique
+  // JSON array of feature keys e.g. ["patients.unlimited", "prontuario.access"]
+  features Json
+
+  plans    Plan[]
+
+  @@map("tiers")
+}
+
+model Plan {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  tierId        String   @map("tier_id")
+  priceCents    Int      @map("price_cents")
+  billingPeriod String   @map("billing_period")
+  isActive      Boolean  @default(true) @map("is_active")
+  // Commercial limits: { transaction_fee_percent, max_patients, max_patients_window_days }
+  limits        Json
+  metadata      Json     @default("{}")
+
+  tier          Tier           @relation(fields: [tierId], references: [id])
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  professionalId       String             @unique @map("professional_id")
+  planId               String             @map("plan_id")
+  status               SubscriptionStatus
+  startedAt            DateTime           @default(now()) @map("started_at")
+  trialEndsAt          DateTime?          @map("trial_ends_at")
+  currentPeriodEnd     DateTime?          @map("current_period_end")
+  canceledAt           DateTime?          @map("canceled_at")
+  asaasSubscriptionId  String?            @map("asaas_subscription_id")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id])
+  plan         Plan         @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model Patient {
+  id             String    @id @default(uuid())
+  professionalId String    @map("professional_id")
+  fullName       String    @map("full_name")
+  email          String?
+  phone          String?
+  dateOfBirth    DateTime? @map("date_of_birth")
+  notes          String?
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  professional   Professional    @relation(fields: [professionalId], references: [id])
+  appointments   Appointment[]
+  clinicalNotes  ClinicalNote[]
+  financialRecords FinancialRecord[]
+
+  @@index([professionalId])
+  @@index([professionalId, isActive])
+  @@map("patients")
+}
+
+model Appointment {
+  id             String    @id @default(uuid())
+  professionalId String    @map("professional_id")
+  patientId      String    @map("patient_id")
+  scheduledAt    DateTime  @map("scheduled_at")
+  durationMinutes Int      @default(50) @map("duration_minutes")
+  status         String    @default("scheduled")
+  // Google Calendar event ID — never contains patient data
+  googleEventId  String?   @map("google_event_id")
+  isRecurring    Boolean   @default(false) @map("is_recurring")
+  recurrenceRule String?   @map("recurrence_rule")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  professional     Professional      @relation(fields: [professionalId], references: [id])
+  patient          Patient           @relation(fields: [patientId], references: [id])
+  financialRecord  FinancialRecord?
+
+  @@index([professionalId])
+  @@index([professionalId, scheduledAt])
+  @@map("appointments")
+}
+
+model ClinicalNote {
+  id             String   @id @default(uuid())
+  professionalId String   @map("professional_id")
+  patientId      String   @map("patient_id")
+  // content is ALWAYS encrypted via EncryptionProvider — never store plaintext
+  content        String
+  // Stores the encrypted DEK and IV needed for decryption
+  encryptedDek   String   @map("encrypted_dek")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+
+  @@index([professionalId])
+  @@index([professionalId, patientId])
+  @@map("clinical_notes")
+}
+
+model FinancialRecord {
+  id             String    @id @default(uuid())
+  professionalId String    @map("professional_id")
+  patientId      String    @map("patient_id")
+  appointmentId  String?   @unique @map("appointment_id")
+  amountCents    Int       @map("amount_cents")
+  status         String    @default("pending")
+  paidAt         DateTime? @map("paid_at")
+  isNoShow       Boolean   @default(false) @map("is_no_show")
+  asaasChargeId  String?   @map("asaas_charge_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+
+  @@index([professionalId])
+  @@index([professionalId, status])
+  @@map("financial_records")
+}
+
+model ReferralCode {
+  id             String    @id @default(uuid())
+  professionalId String    @unique @map("professional_id")
+  code           String    @unique
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id])
+  referrals    Referral[]
+
+  @@map("referral_codes")
+}
+
+model Referral {
+  id             String        @id @default(uuid())
+  referrerId     String        @map("referrer_id")
+  referredId     String        @map("referred_id")
+  referralCodeId String        @map("referral_code_id")
+  status         ReferralStatus @default(pending)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  qualifiedAt    DateTime?     @map("qualified_at")
+
+  referrer     Professional @relation("ReferrerRelation", fields: [referrerId], references: [id])
+  referred     Professional @relation("ReferredRelation", fields: [referredId], references: [id])
+  referralCode ReferralCode @relation(fields: [referralCodeId], references: [id])
+
+  @@map("referrals")
+}
+
+model SignupLog {
+  id             String   @id @default(uuid())
+  professionalId String   @map("professional_id")
+  ipAddress      String   @map("ip_address")
+  userAgent      String   @map("user_agent")
+  referralCode   String?  @map("referral_code")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([professionalId])
+  @@map("signup_logs")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  professionalId String?  @map("professional_id")
+  action         String
+  resourceType   String   @map("resource_type")
+  resourceId     String?  @map("resource_id")
+  ipAddress      String?  @map("ip_address")
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([professionalId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

@@ -1,0 +1,58 @@
+{
+  "prd_slug": "new-chat-flow",
+  "prd_goal": "Allow users to start fresh conversations and manage chat history from the sidebar.",
+  "iteration": 1,
+  "features": [
+    {
+      "id": "F1",
+      "category": "functional",
+      "description": "New chat button creates a fresh conversation",
+      "purpose": "Users currently have no way to start a new conversation without refreshing the page, which loses unsaved work. This feature gives them an explicit, safe entry point.",
+      "expected_behavior": "When the user clicks the 'New Chat' button in the top bar, the chat area clears to a welcome state, a new conversation entry is prepended to the sidebar with the title 'New conversation', and the URL updates to reflect the new conversation ID.",
+      "how_to_test": "1) Open the app with an existing conversation visible. 2) Click 'New Chat'. 3) Verify the chat area shows the welcome state and is empty. 4) Verify a new entry appears at the top of the sidebar. 5) Verify the URL contains a new conversation ID. 6) Verify the previous conversation is still accessible by clicking it in the sidebar.",
+      "dependencies": [],
+      "steps": [
+        "Add 'New Chat' button component to the top bar layout",
+        "Wire click handler to dispatch createConversation action",
+        "Implement createConversation reducer to add new conversation to state",
+        "Update sidebar to render new conversation entry",
+        "Update router to navigate to /chat/:newId",
+        "Reset chat area to welcome state on new conversation"
+      ],
+      "passes": false
+    },
+    {
+      "id": "F2",
+      "category": "ui",
+      "description": "Sidebar shows conversation list with active highlight",
+      "purpose": "Users need to see all their conversations and which one is currently active to navigate their history confidently.",
+      "expected_behavior": "The sidebar displays a scrollable list of conversation titles, ordered by most recently updated. The currently active conversation has a distinct visual highlight (background color and bold text).",
+      "how_to_test": "1) Create 3 conversations. 2) Verify all 3 appear in the sidebar ordered by recency. 3) Click each one. 4) Verify only the clicked one has the active highlight. 5) Send a message in an older conversation. 6) Verify it moves to the top of the list.",
+      "dependencies": ["F1"],
+      "steps": [
+        "Implement ConversationList component",
+        "Add selector for conversations sorted by updatedAt desc",
+        "Style active conversation with highlight class",
+        "Wire click handler to navigate to /chat/:id",
+        "Ensure list updates when a conversation receives a new message"
+      ],
+      "passes": false
+    },
+    {
+      "id": "F3",
+      "category": "data",
+      "description": "Conversations persist across page reloads",
+      "purpose": "Users lose all conversation history when the page reloads, which destroys trust in the product.",
+      "expected_behavior": "All conversations and their messages are saved to localStorage on every state change. On page load, the app rehydrates state from localStorage so the user sees their history exactly as they left it.",
+      "how_to_test": "1) Create 2 conversations with messages in each. 2) Reload the page. 3) Verify both conversations and all messages are still present. 4) Verify the previously active conversation is still active.",
+      "dependencies": ["F1", "F2"],
+      "steps": [
+        "Add localStorage middleware to persist state on every action",
+        "Implement rehydration logic on app boot",
+        "Handle migration for empty/corrupt localStorage",
+        "Add a max-size guard to prevent localStorage overflow"
+      ],
+      "passes": false
+    }
+  ]
+}

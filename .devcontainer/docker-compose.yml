@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - ..:/workspace:cached
+    command: sleep infinity
+    environment:
+      - DATABASE_URL=postgresql://anima:anima_dev@postgres:5432/anima_dev
+      - REDIS_URL=redis://redis:6379
+      - KMS_PROVIDER=localstack
+      - KMS_ENDPOINT=http://localstack:4566
+      - ASAAS_MODE=disabled
+      - NODE_ENV=development
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    depends_on:
+      - postgres
+      - redis
+      - localstack
+    networks:
+      - anima-dev
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: anima
+      POSTGRES_PASSWORD: anima_dev
+      POSTGRES_DB: anima_dev
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-scripts/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - anima-dev
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - anima-dev
+
+  localstack:
+    image: localstack/localstack:3
+    restart: unless-stopped
+    environment:
+      - SERVICES=kms
+      - DEFAULT_REGION=sa-east-1
+      - LOCALSTACK_VOLUME_DIR=/var/lib/localstack
+    volumes:
+      - localstack-data:/var/lib/localstack
+      - ./init-scripts/localstack-init.sh:/etc/localstack/init/ready.d/init.sh
+    ports:
+      - "4566:4566"
+    networks:
+      - anima-dev
+
+volumes:
+  postgres-data:
+  localstack-data:
+
+networks:
+  anima-dev:
+    driver: bridge

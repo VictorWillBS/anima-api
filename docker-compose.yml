@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: anima-postgres
+    environment:
+      POSTGRES_DB: anima_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./prisma/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d anima_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: anima-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  localstack:
+    image: localstack/localstack:3
+    container_name: anima-localstack
+    environment:
+      SERVICES: kms
+      DEFAULT_REGION: sa-east-1
+      LOCALSTACK_HOST: localhost
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack_data:/var/lib/localstack
+      - ./prisma/init-localstack.sh:/etc/localstack/init/ready.d/01-init-kms.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal kms list-keys --region sa-east-1 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    container_name: anima-api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://anima_app:anima_dev_app@postgres:5432/anima_dev
+      DATABASE_MIGRATION_URL: postgresql://anima_migrate:anima_dev_migrate@postgres:5432/anima_dev
+      REDIS_URL: redis://redis:6379
+      KMS_ENDPOINT: http://localstack:4566
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  localstack_data:
