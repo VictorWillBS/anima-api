@@ -35,7 +35,7 @@ src/
 │   ├── clinical-notes/  # encrypted notes (behind feature flag)
 │   ├── subscriptions/   # plan, tier, feature-gate guard
 │   ├── referrals/       # referral program
-│   ├── payments/        # Asaas wrapper (DisabledPaymentProvider in MVP)
+│   ├── payments/        # Asaas wrapper; AsaasPaymentProvider active for voluntary beta contributions; DisabledPaymentProvider for local dev without Asaas
 │   └── encryption/      # EncryptionProvider interface + implementations
 ├── common/
 │   ├── guards/          # JwtAuthGuard, FeatureGuard

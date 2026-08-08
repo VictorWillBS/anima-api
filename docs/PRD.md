@@ -228,8 +228,9 @@ POST   /api/subscriptions/upgrade  — initiate plan change (stub in MVP 1)
 
 **Details:**
 - `GET /me`: return `{ plan, tier, status, trialEndsAt, currentPeriodEnd, features }`
-- `POST /upgrade`: in MVP 1 returns 503 with `PAYMENT_PROVIDER_DISABLED` — the Asaas integration is wired in MVP 2
-- Seed data migration: insert Tiers (`full`, `restricted`, `blocked`) and Plans (`Anima Beta`, `Anima Pro Mensal`, `Anima Pro Early Adopter`, `Anima Free`) — `Anima Beta` tier=full, price=0
+- `POST /upgrade`: in MVP 1 returns 503 with `PAYMENT_PROVIDER_DISABLED` — mandatory billing is wired in post-beta
+- `PATCH /me/contribution`: update `voluntary_monthly_amount_cents` and/or `voluntary_mediation_fee_percent`; validate that values are non-negative; if `voluntary_monthly_amount_cents > 0`, trigger Asaas subscription via `AsaasPaymentProvider`; if 0, cancel any active Asaas recurring charge without error
+- Seed data migration: insert Tiers (`full`, `restricted`, `blocked`) and Plans (`Anima Beta`, `Anima Pro Mensal`, `Anima Pro Early Adopter`, `Anima Free`) — `Anima Beta` tier=full, price=0, `transaction_fee_percent=null` (voluntary, not fixed)
 
 **M1 Gate — must pass before MVP 2:**
 1. **Tenant isolation test**: professional A cannot read, update, or delete professional B's patients/appointments via any route, even with a valid JWT and a known UUID.
@@ -308,10 +309,11 @@ POST   /api/webhooks/asaas             — Asaas webhook handler (HMAC-verified)
 ```
 
 **Details:**
-- `DisabledPaymentProvider` implements the payment interface; all methods return `{ status: 'disabled' }` and log a warning when `ASAAS_MODE=disabled`
-- Webhook handler must verify `asaas-access-token` header even in disabled mode (return 200 but no-op)
-- Feature flag `FEATURE_ASAAS_BILLING=false` prevents any real charge even if `ASAAS_MODE=sandbox`
-- Provider selection is via `ASAAS_MODE` env; the interface is `PaymentProvider` — never call Asaas SDK directly from the service
+- `AsaasPaymentProvider` is active in MVP for voluntary contributions (when `ASAAS_MODE=sandbox|production`). Called only when `voluntary_monthly_amount_cents > 0` or `voluntary_mediation_fee_percent > 0`.
+- `DisabledPaymentProvider` is used only for local dev without Asaas configured (`ASAAS_MODE=disabled`); all methods return `{ status: 'disabled' }` and log a warning.
+- Webhook handler must verify `asaas-access-token` header in all modes.
+- Feature flag `FEATURE_ASAAS_BILLING=false` prevents any real charge even if `ASAAS_MODE=sandbox`.
+- Provider selection is via `ASAAS_MODE` env; the interface is `PaymentProvider` — never call Asaas SDK directly from the service.
 
 ### M2-6: Financial records module (~2h)
 
