@@ -35,7 +35,7 @@ coverage/
 
 
 # Claude
-./claude/local
+.claude/local/*
 
 #pnpm
 .pnpm-store/
