@@ -9,6 +9,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { HealthModule } from './modules/health/health.module';
+import { EncryptionModule } from './modules/encryption/encryption.module';
 import { RlsContextMiddleware } from './common/middleware/rls-context.middleware';
 import { AppExceptionFilter } from './common/filters/app-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -76,6 +77,7 @@ function isSensitivePath(url: string): boolean {
     AuthModule,
     SubscriptionsModule,
     HealthModule,
+    EncryptionModule,
   ],
   providers: [
     {

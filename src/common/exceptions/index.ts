@@ -5,3 +5,4 @@ export { ForbiddenException } from './forbidden.exception';
 export { ConflictException } from './conflict.exception';
 export { ValidationException } from './validation.exception';
 export { RlsViolationException } from './rls-violation.exception';
+export { InternalException } from './internal.exception';
